@@ -1,0 +1,213 @@
+# RTScope — real-time determinism you can see
+
+**A resource-manager-based instrumentation lab for QNX 8.0.** RTScope runs a
+1 kHz control loop in a `SCHED_FIFO` thread on QNX, measures every wake-up
+deviation from its absolute deadline, and exposes the whole thing as a device
+in the pathname space: `cat /dev/rtscope`.
+
+QNX's selling point is that your code runs *exactly when* it is supposed to.
+That property is invisible. RTScope makes it a number on a screen — and does it
+under load, which is the only condition where it matters.
+
+---
+
+## What it does
+
+| Component | Where it runs | What it is |
+|---|---|---|
+| `rtscope` | QNX 8.0 target | Resource manager for `/dev/rtscope` + real-time control thread + telemetry |
+| `rtscope-ctl` | QNX 8.0 target | POSIX CLI: `open()` / `read()` / `write()` on the device |
+| `dashboard/` | Host (browser) | Live jitter histogram, control response, and a control panel |
+
+Three things happen in `rtscope` at once:
+
+1. **A real-time loop.** A `SCHED_FIFO` thread at priority 63 wakes on absolute
+   `CLOCK_MONOTONIC` deadlines, runs a PI controller on a first-order plant, and
+   records *how late it woke up* — not how long it took after waking, which is
+   the number that hides the problem.
+2. **A resource manager.** `/dev/rtscope` is served by `resmgr_attach()`. A
+   `read()` returns the current statistics; a `write()` accepts commands. Any
+   POSIX program on the target can drive the real-time loop with a shell
+   redirect.
+3. **A telemetry link.** The same snapshot is streamed as NDJSON, over TCP or
+   on the serial console, so the host dashboard can plot it live.
+
+## Architecture
+
+```
+          ┌─────────────────────────── QNX 8.0 target ───────────────────────────┐
+          │                                                                      │
+  cat ────┼──> /dev/rtscope  (resource manager, resmgr_attach)                    │
+  echo ───┼──>      │  read()/write()  =  MsgSend to this process                   │
+          │         ▼                                                            │
+          │   ┌─────────────┐   snapshot   ┌──────────────┐                       │
+          │   │  stats      │◄─────────────│ control loop │  SCHED_FIFO prio 63   │
+          │   │  histogram  │              │ 1 kHz, PI    │  absolute deadlines   │
+          │   └──────┬──────┘              └──────┬───────┘                       │
+          │          │                            │ simulated plant               │
+          │          ▼                            ▼                               │
+          │   ┌─────────────┐              ┌──────────────┐                       │
+          │   │ telemetry   │              │ load threads │  low priority         │
+          │   │ NDJSON      │              │ (0..64)      │  contention           │
+          │   └──────┬──────┘              └──────────────┘                       │
+          └──────────┼───────────────────────────────────────────────────────────┘
+                     │ TCP 7800  or  serial console
+                     ▼
+          ┌────────────────────┐        HTTP        ┌──────────────┐
+          │ bridge.py (host)   │◄──────────────────►│  browser     │
+          └────────────────────┘                    └──────────────┘
+```
+
+## Why QNX, specifically
+
+The project is not "a C program that happens to be compiled for QNX". The
+mechanisms *are* the point:
+
+| QNX mechanism | Where | Why it matters here |
+|---|---|---|
+| Resource manager (`resmgr_attach`, `iofunc_*`) | `src/resmgr.c` | The telemetry is a real node in the pathname space, so `cat`, `echo` and any POSIX tool work without a private protocol |
+| Message passing | implicit in `read()`/`write()` | Every sample request is a `MsgSend` to a userspace server — the microkernel IPC path, used for its intended purpose |
+| `SCHED_FIFO` + absolute-deadline scheduling | `src/control.c` | Determinism is a scheduling property; priority 63 with `clock_nanosleep(TIMER_ABSTIME)` is what keeps the loop on time under load |
+| Deadline accounting | `src/stats.c` | Latency measured against the deadline, not against wake-up: exposes the misses a stopwatch hides |
+
+`src/main.c` also degrades gracefully: if the process is not allowed to raise
+its priority, it says so and keeps running at default priority instead of
+dying — the dashboard then shows the difference, which is itself the demo.
+
+## Build
+
+Requirements: **QNX SDP 8.0** (free non-commercial license via
+[QNX Everywhere](https://qnx.com/getqnx)), host = Windows 10/11 or Ubuntu
+22.04/24.04, target = QEMU (x86_64 QSTI) or Raspberry Pi 5 (aarch64le).
+
+```sh
+. $HOME/qnx800/qnxsdp-env.sh        # Linux / WSL2
+#   or: run qnxsdp-env.bat          # Windows cmd
+
+make ARCH=x86_64                    # QEMU QSTI
+make ARCH=aarch64le                 # Raspberry Pi 5
+```
+
+Toolchain: `qcc` (GCC 12) from QNX SDP 8.0. `qcc` supplies the sysroot and
+headers, so no `CFLAGS` paths are needed. QNX pthreads live in libc — there is
+no `-lpthread` on QNX and the Makefile does not use one.
+
+## Run
+
+```sh
+# 1. target: start the agent
+/tmp/rtscope -r 1000 -P 63                    # TCP telemetry on 7800
+/tmp/rtscope -r 1000 -P 63 -j                 # NDJSON on the serial console
+/tmp/rtscope -r 1000 -P 63 -n                 # no telemetry (device only)
+
+# 2. target: talk to it with plain POSIX calls
+cat /dev/rtscope
+echo "rate 2000" > /dev/rtscope
+echo "load 8"    > /dev/rtscope
+/tmp/rtscope-ctl status
+/tmp/rtscope-ctl watch
+/tmp/rtscope-ctl setpoint 2.5
+
+# 3. host: dashboard
+./scripts/demo.sh 10.0.2.15                   # then open http://127.0.0.1:8090
+```
+
+Booting the target: `./scripts/run-qemu.sh` (interactive console) or
+`./scripts/run-qemu.sh --serial` (headless, serial log + port forwards).
+Deploying: `./scripts/deploy.sh qnxuser@10.0.2.15` (QSTI default credentials are
+`qnxuser` / `qnxuser`).
+
+### Booting a minimal QNX image (no QSTI)
+
+`scripts/qemu-image.build` is an `mkifs` recipe for a self-contained boot
+image: `startup-x86` → `procnto-smp-instr`, a `devc-ser8250` serial console, and
+both binaries. 3.6 MB, boots in about two seconds, no disk, no QSTI. This is how
+the measurements in [docs/RESULTS.md](docs/RESULTS.md) were taken:
+
+```sh
+# host, QNX SDP 8.0 environment loaded, rtscope and rtscope-ctl already built
+MKIFS_PATH=<dir with the binaries>:$QNX_TARGET mkifs scripts/qemu-image.build rtscope.ifs
+
+qemu-system-x86_64 -cpu max -smp 2 -display none -kernel rtscope.ifs -serial stdio
+```
+
+The image has no network stack, so the agent logs the failure once and falls
+back to NDJSON on stdout — the serial console becomes the telemetry link.
+
+See [docs/SETUP.md](docs/SETUP.md) for the full environment path, including
+WSL2 on Windows.
+
+## Commands
+
+| Command | Effect |
+|---|---|
+| `rate <hz>` | control loop rate, 50–50000 Hz |
+| `setpoint <v>` | target position, −10..10 |
+| `disturbance <v>` | constant velocity disturbance on the plant |
+| `load <n>` | n background CPU threads at default priority (0–64) |
+| `start` / `stop` | enable / disable the controller (loop keeps measuring) |
+| `reset` | clear histogram, integrator and disturbance |
+| `status` | print the snapshot |
+
+Snapshot fields: `samples`, `deadline_misses`, `late_min_us`, `late_avg_us`,
+`late_p50_us`, `late_p99_us`, `late_max_us`, `hist_us` (64 buckets of 10 µs,
+last one is overflow), plus loop configuration and plant state.
+
+## Reproducing the measurement
+
+The interesting run is *with load*, because that is the condition where a
+general-purpose scheduler and a real-time one diverge:
+
+```sh
+/tmp/rtscope-ctl reset
+sleep 5
+/tmp/rtscope-ctl status        # baseline: p99 with an idle target
+/tmp/rtscope-ctl load 8
+sleep 20
+/tmp/rtscope-ctl status        # same loop, 8 CPU-hungry threads competing
+```
+
+Two caveats worth stating out loud, because judges can tell the difference:
+
+- **On QEMU with TCG**, wake-up lateness is dominated by emulation and the
+  absolute numbers are pessimistic. Relative behaviour (high priority keeps its
+  deadlines while low-priority work is starved) still holds. Use KVM or a
+  Raspberry Pi 5 for numbers worth quoting.
+- **The plant is a model**, not real hardware. RTScope measures the *schedule*,
+  not a motor. Swapping in a real axis means replacing the four lines of plant
+  update in `src/control.c` with the driver of your choice.
+
+Record your own numbers in [`docs/RESULTS.md`](docs/RESULTS.md) rather than
+quoting someone else's.
+
+## Repository layout
+
+```
+src/rtscope.h          shared types and interfaces
+src/main.c             entry point and options
+src/resmgr.c           /dev/rtscope resource manager
+src/control.c          SCHED_FIFO control loop, PI controller, plant model
+src/stats.c            histogram, percentiles, text snapshot
+src/telemetry.c        NDJSON over TCP or stdout
+src/commands.c         command interpreter (shared by both input paths)
+src/stress.c           background load generator
+src/rtscope-ctl.c      POSIX CLI client
+dashboard/index.html   live dashboard (no dependencies)
+dashboard/bridge.py    TCP/serial -> HTTP bridge (stdlib only)
+scripts/               build, deploy, boot and demo helpers
+docs/CODELAB.md        step-by-step tutorial: build this yourself
+docs/SETUP.md          QNX 8.0 + QEMU environment
+docs/RESULTS.md        measurement log template
+```
+
+## Codelab
+
+[docs/CODELAB.md](docs/CODELAB.md) is a self-contained, ~45 minute tutorial:
+from an empty directory to a resource manager that serves a real-time
+thread's statistics and can be read with `cat`. It is the same architecture as
+this repository, built in smaller steps, so it can be followed without reading
+the full source first.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

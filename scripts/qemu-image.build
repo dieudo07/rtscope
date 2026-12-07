@@ -1,0 +1,71 @@
+# RTScope - minimal QNX OS image for QEMU (x86_64, Multiboot)
+#
+# Build it on the development host with the SDP tools:
+#
+#   MKIFS_PATH=<dir with rtscope and rtscope-ctl>;%QNX_TARGET%
+#   mkifs -v scripts/qemu-image.build rtscope.ifs
+#
+# Then boot it:
+#
+#   qemu-system-x86_64 -cpu max -smp 2 -display none \
+#                      -kernel rtscope.ifs -serial stdio
+#
+# The image carries the kernel, a serial console and the RTScope binaries;
+# everything runs from the in-memory image (no disk needed).
+
+[virtual=x86_64,multiboot] .boot = {
+    # 0x3f8 is the I/O port of QEMU's 8250 UART.
+    startup-x86 -D 8250
+
+    PATH=/proc/boot:/sbin:/bin:/usr/bin
+    LD_LIBRARY_PATH=/proc/boot:/lib:/usr/lib:/lib/dll
+    procnto-smp-instr
+}
+
+[+script] .script = {
+    SYSNAME=nto
+    TERM=qansi
+    procmgr_symlink ../../proc/boot/ldqnx-64.so.2 /usr/lib/ldqnx-64.so.2
+
+    ## ksh needs pipe to evaluate $(...) in the banner below
+    pipe
+    display_msg " "
+    ksh -c "echo RTScope boot image: QNX OS 8.0, x86_64"
+
+    ## Serial console on the emulated 8250
+    devc-ser8250 -b115200 -e -F -u1 0x3f8,4
+    waitfor /dev/ser1 4
+    reopen /dev/ser1
+
+    display_msg "Starting shell ... type: rtscope -j &  then  rtscope-ctl status"
+    [+session] sh &
+}
+
+# Console messages follow the serial port
+[type=link] /dev/console=/dev/ser1
+[type=link] /tmp=/dev/shmem
+
+# Runtime libraries
+ldqnx-64.so.2=ldqnx-64.so.2
+/lib/libc.so=libc.so
+/lib/libcatalog.so=libcatalog.so
+/lib/libdevice-publisher.so=libdevice-publisher.so
+/lib/libgcc_s.so=libgcc_s.so
+/lib/libm.so=libm.so
+/lib/libsocket.so=libsocket.so
+/lib/libsecpol.so=libsecpol.so
+/lib/libsecpol.so.1=libsecpol.so.1
+
+# Shell and utilities used by the demo
+/bin/sh=sh
+/bin/ksh=ksh
+/bin/pidin=pidin
+/bin/slay=slay
+/bin/on=on
+/bin/waitfor=waitfor
+/sbin/pipe=pipe
+/sbin/devc-ser8250=devc-ser8250
+
+# RTScope itself (found through MKIFS_PATH)
+/proc/boot/rtscope=rtscope
+/proc/boot/rtscope-ctl=rtscope-ctl

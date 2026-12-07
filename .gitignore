@@ -1,0 +1,11 @@
+*.o
+/rtscope
+/rtscope-ctl
+*.core
+*.log
+__pycache__/
+.DS_Store
+.vscode/
+.freebuff/
+.cloud-attachments/
+*.ifs
