@@ -148,7 +148,7 @@ picture or a split screen both work. Speak over it, do not narrate keystrokes.
 | 1:05 | `rtscope-ctl load 8` | "Now eight CPU-hungry threads at default priority. This is where a general-purpose scheduler starts missing deadlines." |
 | 1:20 | dashboard numbers hold | "The real-time thread keeps its schedule. Not because it is faster — because it is scheduled." |
 | 1:35 | restart with `-P 5`, same load | "Same code, priority five instead of sixty-three. Same load, and the deadlines start to go. That is the property, and it is visible." |
-| 1:55 | `rtscope-ctl watch` | "Everything here is reproducible from a shell: `cat`, `echo`, and a 40-line CLI." |
+| 1:55 | `rtscope-ctl watch` | "Everything here is reproducible from a shell: `rtscope-ctl` is a 40-line POSIX client, and the device is a real node in the pathname space." |
 | 2:10 | repo tree, then codelab | "The repository ships a codelab that builds this resource manager from an empty file in about 45 minutes, step by step." |
 | 2:30 | dashboard + target side by side | "Determinism is QNX's product. RTScope makes it measurable, under load, in front of the people who have to trust it." |
 | 2:45 | title card | "MIT licensed. Repository in the description." |
