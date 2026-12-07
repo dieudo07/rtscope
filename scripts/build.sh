@@ -13,6 +13,17 @@ if [ -f "${HOME}/qnx800/qnxsdp-env.sh" ]; then
     . "${HOME}/qnx800/qnxsdp-env.sh"
 fi
 
+# Prefer QNX's own make (MSYS2's make does not propagate QNX env vars to child
+# processes on Windows). Fall back to plain `make` on Linux/macOS.
+MAKE="${MAKE:-}"
+if [ -z "$MAKE" ] && command -v qcc >/dev/null 2>&1; then
+    QNX_MAKE="${QNX_HOST}/usr/bin/make"
+    if [ -x "$QNX_MAKE" ]; then
+        MAKE="$QNX_MAKE"
+    fi
+fi
+MAKE="${MAKE:-make}"
+
 if ! command -v qcc >/dev/null 2>&1; then
     echo "error: qcc not found." >&2
     echo "  Source your QNX SDP environment first:" >&2
