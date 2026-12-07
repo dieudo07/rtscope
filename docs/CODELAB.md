@@ -2,7 +2,7 @@
 
 A ~45 minute codelab. You start with an empty directory and finish with a
 device in the QNX pathname space that reports the wake-up lateness of a
-real-time thread, readable with `fcat` (QNX's cat) and controllable with `echo` (a ksh builtin).
+real-time thread, readable with `cat` and controllable with `echo` (a ksh builtin).
 
 Everything runs on **QNX SDP 8.0**, on QEMU or a Raspberry Pi 5. No prior QNX
 experience is assumed; POSIX C is.
@@ -21,7 +21,7 @@ You are going to build a small program that:
 
 1. attaches a path to the QNX pathname space (`/dev/jitter`);
 2. runs a high-priority thread on absolute deadlines and records its lateness;
-3. serves those numbers through `read()`, so `fcat /dev/jitter` prints them.
+3. serves those numbers through `read()`, so `cat /dev/jitter` prints them.
 
 By the end you will understand `dispatch_create()`, `resmgr_attach()`,
 `iofunc_func_init()`, the read/write handler contract, and why
@@ -102,7 +102,7 @@ scp jitter qnxuser@10.0.2.15:/tmp/
 ssh qnxuser@10.0.2.15 /tmp/jitter
 ```
 
-**Checkpoint.** `fcat /dev/jitter` blocks or prints nothing — there is no read
+**Checkpoint.** `cat /dev/jitter` blocks or prints nothing — there is no read
 handler yet, so the default one returns zero bytes.
 
 Take a second to notice what just happened: `/dev/jitter` is not a kernel
@@ -150,7 +150,7 @@ Three details that matter:
 - `msg->i.nbytes` is how much the *client* asked for; you must never write more
   than that.
 - The `ocb` (open control block) carries the file offset, so a second `read()`
-  continues where the first stopped — that is what makes `fcat` terminate
+  continues where the first stopped — that is what makes `cat` terminate
   instead of looping forever.
 
 Wire it up in `main()`, after `iofunc_func_init()`:
@@ -161,7 +161,7 @@ Wire it up in `main()`, after `iofunc_func_init()`:
     io_funcs.ocb_free   = iofunc_ocb_free;
 ```
 
-**Checkpoint.** `fcat /dev/jitter` prints `hello from /dev/jitter` and exits.
+**Checkpoint.** `cat /dev/jitter` prints `hello from /dev/jitter` and exits.
 
 ## 4. Accept commands through `write()`
 
@@ -281,7 +281,7 @@ Replace the `snprintf` in the read handler with the real thing:
 **Checkpoint — the whole codelab in one line:**
 
 ```sh
-fcat /dev/jitter
+cat /dev/jitter
 ```
 
 ```
@@ -319,8 +319,8 @@ numbers move — that is the property RTScope exists to display.
 |---|---|
 | `resmgr_attach: Resource temporarily unavailable` | the path is already attached; `slay` the old instance |
 | `resmgr_attach: Permission denied` | the path is under a directory you cannot write, or the prefix is already owned by another manager |
-| `fcat` never returns | you are not advancing `ocb->offset`, so the client keeps reading from 0 |
-| `fcat` prints nothing | the read handler returns 0 bytes on the first call — check `msg->i.nbytes` |
+| `cat` never returns | you are not advancing `ocb->offset`, so the client keeps reading from 0 |
+| `cat` prints nothing | the read handler returns 0 bytes on the first call — check `msg->i.nbytes` |
 | lateness looks enormous on QEMU | TCG emulation; use KVM or real hardware for numbers you intend to quote |
 
 ## Reference

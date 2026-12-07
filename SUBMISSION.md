@@ -33,7 +33,7 @@ simulated plant under a robotics category.
 **Title:** RTScope — real-time determinism you can see
 
 **Tagline:** A resource manager that turns QNX's scheduling guarantees into a
-number on a screen, under load, readable with `fcat` (QNX's cat).
+number on a screen, under load, readable with `cat`.
 
 ## Description (paste into Devpost)
 
@@ -43,7 +43,7 @@ RTScope instruments real-time determinism on QNX 8.0. A `SCHED_FIFO` thread at
 priority 63 runs a 1 kHz PI control loop on absolute `CLOCK_MONOTONIC`
 deadlines and records how late it wakes up — every single epoch. Those numbers
 are served by a resource manager at `/dev/rtscope`, so any POSIX program can
-read them (`fcat /dev/rtscope`) or change the loop's behaviour
+read them (`cat /dev/rtscope`) or change the loop's behaviour
 (`echo "rate 2000" > /dev/rtscope`) with no private protocol and no client
 library. A host dashboard plots the lateness histogram and the control response
 live, and can inject background CPU load to show the difference between "fast"
@@ -100,12 +100,13 @@ file with canvas charts. No framework, no build step, nothing to install.
   improved on KVM/hardware.
 - `docs/SETUP.md` — QNX SDP 8.0 + QSTI for QEMU, the exact environment the
   demonstration runs in.
-- `fcat` (QNX's file concatenate, `usr/bin/fcat`) reads `/dev/rtscope` —
-  QNX 8.0 does not ship a standalone `cat`; `echo` is a ksh builtin. Using
-  the QNX-native tools is itself a QNX-specific choice, not a portability
-  shim.
-- Demonstrated behaviour: `fcat /dev/rtscope`, `echo "load 8" > /dev/rtscope`,
-  `rtscope-ctl watch`, and the dashboard updating live from the target.
+- The interface is plain POSIX: `open()`/`read()`/`write()` on a pathname-space
+  node. QNX 8.0 SDP's cross-compilation tree does not ship `cat`, `echo`,
+  `ls` or `uname` as standalone binaries, so the minimal demo image uses
+  `rtscope-ctl` (which calls the same `open()`/`read()`/`write()`).
+- Demonstrated behaviour: `rtscope-ctl status`, `rtscope-ctl rate 2000`,
+  `rtscope-ctl load 8`, `rtscope-ctl watch`, and the dashboard updating live
+  from the target.
 
 ### Challenges
 
@@ -116,7 +117,7 @@ file with canvas charts. No framework, no build step, nothing to install.
   the naive loop fires a burst of iterations and reports a spike that never
   happened. RTScope re-anchors the schedule and counts the miss once.
 - **Text protocol, not ioctl.** A `devctl()` binary interface would have been
-  slightly faster and much less useful: `fcat /dev/rtscope` in a video is worth
+  slightly faster and much less useful: `cat /dev/rtscope` in a video is worth
   more than a struct.
 
 ### What's next
@@ -140,14 +141,14 @@ picture or a split screen both work. Speak over it, do not narrate keystrokes.
 | Time | Shot | Line |
 |---|---|---|
 | 0:00 | QNX boot / `pidin info` on target | "QNX ships in 275 million vehicles because it runs code exactly when it says it will. Here is that claim, as a number." |
-| 0:10 | `fcat /dev/rtscope` on the target | "This is a resource manager I wrote. `/dev/rtscope` reports the wake-up lateness of a 1 kHz real-time thread, measured against its absolute deadline." |
+| 0:10 | `rtscope-ctl status` on the target | "This is a resource manager I wrote. `/dev/rtscope` reports the wake-up lateness of a 1 kHz real-time thread, measured against its absolute deadline." |
 | 0:25 | highlight `samples` / `deadline_misses` | "Timing the work inside a loop tells you it is fast. It does not tell you when it ran. That gap is what misses deadlines." |
-| 0:35 | `echo "rate 2000" > /dev/rtscope`, `fcat` again | "It is a real path in the pathname space, so plain POSIX tools drive it. No library, no protocol — every read is a message to my server." |
+| 0:35 | `rtscope-ctl rate 2000`, then `rtscope-ctl status` | "The device accepts commands as text. `rtscope-ctl` is a 40-line POSIX client: `open()`, `write()`, `read()`. No library, no protocol — every call is a message to my server." |
 | 0:50 | dashboard idle | "The same snapshot, live: lateness histogram, p50 and p99, and the control loop tracking its setpoint." |
-| 1:05 | `echo "load 8" > /dev/rtscope` | "Now eight CPU-hungry threads at default priority. This is where a general-purpose scheduler starts missing deadlines." |
+| 1:05 | `rtscope-ctl load 8` | "Now eight CPU-hungry threads at default priority. This is where a general-purpose scheduler starts missing deadlines." |
 | 1:20 | dashboard numbers hold | "The real-time thread keeps its schedule. Not because it is faster — because it is scheduled." |
 | 1:35 | restart with `-P 5`, same load | "Same code, priority five instead of sixty-three. Same load, and the deadlines start to go. That is the property, and it is visible." |
-| 1:55 | `rtscope-ctl watch` | "Everything here is reproducible from a shell: `fcat`, `echo` (a ksh builtin), and a 40-line CLI." |
+| 1:55 | `rtscope-ctl watch` | "Everything here is reproducible from a shell: `cat`, `echo`, and a 40-line CLI." |
 | 2:10 | repo tree, then codelab | "The repository ships a codelab that builds this resource manager from an empty file in about 45 minutes, step by step." |
 | 2:30 | dashboard + target side by side | "Determinism is QNX's product. RTScope makes it measurable, under load, in front of the people who have to trust it." |
 | 2:45 | title card | "MIT licensed. Repository in the description." |

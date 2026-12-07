@@ -60,6 +60,7 @@ ldqnx-64.so.2=ldqnx-64.so.2
 /bin/sh=sh
 /bin/ksh=ksh
 /bin/pidin=pidin
+/bin/ps=ps
 /bin/slay=slay
 /bin/on=on
 /bin/waitfor=waitfor
