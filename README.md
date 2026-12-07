@@ -3,7 +3,7 @@
 **A resource-manager-based instrumentation lab for QNX 8.0.** RTScope runs a
 1 kHz control loop in a `SCHED_FIFO` thread on QNX, measures every wake-up
 deviation from its absolute deadline, and exposes the whole thing as a device
-in the pathname space: `cat /dev/rtscope`.
+in the pathname space: `fcat /dev/rtscope`.
 
 QNX's selling point is that your code runs *exactly when* it is supposed to.
 That property is invisible. RTScope makes it a number on a screen — and does it
@@ -37,7 +37,7 @@ Three things happen in `rtscope` at once:
 ```
           ┌─────────────────────────── QNX 8.0 target ───────────────────────────┐
           │                                                                      │
-  cat ────┼──> /dev/rtscope  (resource manager, resmgr_attach)                    │
+  fcat ───┼──> /dev/rtscope  (resource manager, resmgr_attach)                    │
   echo ───┼──>      │  read()/write()  =  MsgSend to this process                   │
           │         ▼                                                            │
           │   ┌─────────────┐   snapshot   ┌──────────────┐                       │
@@ -65,7 +65,7 @@ mechanisms *are* the point:
 
 | QNX mechanism | Where | Why it matters here |
 |---|---|---|
-| Resource manager (`resmgr_attach`, `iofunc_*`) | `src/resmgr.c` | The telemetry is a real node in the pathname space, so `cat`, `echo` and any POSIX tool work without a private protocol |
+| Resource manager (`resmgr_attach`, `iofunc_*`) | `src/resmgr.c` | The telemetry is a real node in the pathname space, so `fcat`, `echo` (a ksh builtin) and any POSIX tool work without a private protocol |
 | Message passing | implicit in `read()`/`write()` | Every sample request is a `MsgSend` to a userspace server — the microkernel IPC path, used for its intended purpose |
 | `SCHED_FIFO` + absolute-deadline scheduling | `src/control.c` | Determinism is a scheduling property; priority 63 with `clock_nanosleep(TIMER_ABSTIME)` is what keeps the loop on time under load |
 | Deadline accounting | `src/stats.c` | Latency measured against the deadline, not against wake-up: exposes the misses a stopwatch hides |
@@ -101,7 +101,7 @@ no `-lpthread` on QNX and the Makefile does not use one.
 /tmp/rtscope -r 1000 -P 63 -n                 # no telemetry (device only)
 
 # 2. target: talk to it with plain POSIX calls
-cat /dev/rtscope
+fcat /dev/rtscope
 echo "rate 2000" > /dev/rtscope
 echo "load 8"    > /dev/rtscope
 /tmp/rtscope-ctl status
@@ -111,6 +111,11 @@ echo "load 8"    > /dev/rtscope
 # 3. host: dashboard
 ./scripts/demo.sh 10.0.2.15                   # then open http://127.0.0.1:8090
 ```
+
+Note: QNX SDP 8.0 does not ship `cat`, `ls` or `echo` as standalone binaries.
+`fcat` (QNX's file concatenate, in `usr/bin`) replaces `cat`, and `echo` is a
+ksh builtin, so `echo "rate 2000" > /dev/rtscope` still works. `rtscope-ctl`
+is the preferred interface because it formats the snapshot and supports `watch`.
 
 Booting the target: `./scripts/run-qemu.sh` (interactive console) or
 `./scripts/run-qemu.sh --serial` (headless, serial log + port forwards).
@@ -204,7 +209,7 @@ docs/RESULTS.md        measurement log template
 
 [docs/CODELAB.md](docs/CODELAB.md) is a self-contained, ~45 minute tutorial:
 from an empty directory to a resource manager that serves a real-time
-thread's statistics and can be read with `cat`. It is the same architecture as
+thread's statistics and can be read with `fcat` (QNX's file concatenate). It is the same architecture as
 this repository, built in smaller steps, so it can be followed without reading
 the full source first.
 

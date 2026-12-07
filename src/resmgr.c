@@ -6,7 +6,7 @@
  * real path in the QNX pathname space, served by a resource manager, so any
  * POSIX program can talk to the real-time loop:
  *
- *     cat /dev/rtscope              -> snapshot
+ *     fcat /dev/rtscope              -> snapshot
  *     echo "rate 2000" > /dev/rtscope
  *     rtscope-ctl status
  *

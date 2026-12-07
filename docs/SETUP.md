@@ -108,7 +108,7 @@ Then on the target:
 
 ```sh
 /tmp/rtscope -r 1000 -P 63
-cat /dev/rtscope
+fcat /dev/rtscope
 ```
 
 ## 7. Dashboard
