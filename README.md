@@ -3,7 +3,8 @@
 **A resource-manager-based instrumentation lab for QNX 8.0.** RTScope runs a
 1 kHz control loop in a `SCHED_FIFO` thread on QNX, measures every wake-up
 deviation from its absolute deadline, and exposes the whole thing as a device
-in the pathname space: `cat /dev/rtscope`.
+in the pathname space: `rtscope-ctl status` is one `open()` and one `read()` on
+`/dev/rtscope`.
 
 QNX's selling point is that your code runs *exactly when* it is supposed to.
 That property is invisible. RTScope makes it a number on a screen — and does it
@@ -97,16 +98,15 @@ no `-lpthread` on QNX and the Makefile does not use one.
 
 ```sh
 # 1. target: start the agent
-/tmp/rtscope -r 1000 -P 63                    # TCP telemetry on 7800
-/tmp/rtscope -r 1000 -P 63 -j                 # NDJSON on the serial console
-/tmp/rtscope -r 1000 -P 63 -n                 # no telemetry (device only)
+/tmp/rtscope -r 1000 -P 63 &                  # TCP telemetry on 7800
+/tmp/rtscope -r 1000 -P 63 -j &               # NDJSON on the serial console
+/tmp/rtscope -r 1000 -P 63 -n &               # no telemetry (device only)
 
 # 2. target: talk to it with plain POSIX calls
-cat /dev/rtscope
-echo "rate 2000" > /dev/rtscope
-echo "load 8"    > /dev/rtscope
 /tmp/rtscope-ctl status
 /tmp/rtscope-ctl watch
+/tmp/rtscope-ctl rate 2000
+/tmp/rtscope-ctl load 8
 /tmp/rtscope-ctl setpoint 2.5
 
 # 3. host: dashboard
@@ -130,17 +130,46 @@ Deploying: `./scripts/deploy.sh qnxuser@10.0.2.15` (QSTI default credentials are
 `scripts/qemu-image.build` is an `mkifs` recipe for a self-contained boot
 image: `startup-x86` → `procnto-smp-instr`, a `devc-ser8250` serial console, and
 both binaries. 3.6 MB, boots in about two seconds, no disk, no QSTI. This is how
-the measurements in [docs/RESULTS.md](docs/RESULTS.md) were taken:
+the measurements in [docs/RESULTS.md](docs/RESULTS.md) were taken.
+
+One command builds the binaries, packs the image and boots it. These run on the
+**host** (a Git Bash / shell window), never inside the QNX console — the guest
+only has `rtscope-ctl` and the shell built-ins:
+
+```sh
+./scripts/demo-qemu.sh                    # console attached, Ctrl-A X to quit
+./scripts/demo-qemu.sh --serial out.log   # headless, 25 s of serial into out.log
+./scripts/demo-qemu.sh --dashboard        # live dashboard on 127.0.0.1:8090
+HTTP_PORT=8091 ./scripts/demo-qemu.sh --dashboard   # when 8090 is already taken
+```
+
+The image starts `/dev/rtscope` and exercises it on boot: `rtscope-ctl status`,
+then `rtscope-ctl rate 2000`, then `status` again, so the console shows the loop
+running before you type anything.
+
+Manual equivalent, if you want to see the steps:
 
 ```sh
 # host, QNX SDP 8.0 environment loaded, rtscope and rtscope-ctl already built
-MKIFS_PATH=<dir with the binaries>:$QNX_TARGET mkifs scripts/qemu-image.build rtscope.ifs
+mkdir -p boot && cp rtscope boot/rtscope.exe && cp rtscope-ctl boot/rtscope-ctl.exe
+MKIFS_PATH=$PWD/boot:$QNX_TARGET mkifs scripts/qemu-image.build boot/rtsscope.ifs
 
-qemu-system-x86_64 -cpu max -smp 2 -display none -kernel rtscope.ifs -serial stdio
+qemu-system-x86_64 -cpu max -smp 2 -display none -kernel boot/rtsscope.ifs -serial stdio
 ```
 
-The image has no network stack, so the agent logs the failure once and falls
-back to NDJSON on stdout — the serial console becomes the telemetry link.
+On Windows, `mkifs` passes host paths to its ELF filter without quoting them, so
+a directory name containing a space silently produces a broken image (no
+multiboot header, QEMU then ignores the kernel). `scripts/demo-qemu.sh` avoids
+that by building through the Windows 8.3 short path.
+
+The console demo runs the agent with `-n` (telemetry off) so the console stays
+readable. `--dashboard` swaps that for `-j`, but sends the stream to the second
+serial port: ser2 is written to `boot/telemetry.log`, which `dashboard/bridge.py`
+follows, while ser1 stays an interactive shell. So you can type
+`rtscope-ctl load 4` on the target and watch the charts move at
+<http://127.0.0.1:8090>. The browser still cannot send anything back — the guest
+has no network stack — commands only travel console → target → ser2 →
+dashboard.
 
 See [docs/SETUP.md](docs/SETUP.md) for the full environment path, including
 WSL2 on Windows.

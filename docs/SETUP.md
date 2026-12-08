@@ -107,8 +107,8 @@ ARCH=aarch64le ./scripts/build.sh   # Raspberry Pi 5
 Then on the target:
 
 ```sh
-/tmp/rtscope -r 1000 -P 63
-cat /dev/rtscope
+/tmp/rtscope -r 1000 -P 63 &
+/tmp/rtscope-ctl status
 ```
 
 ## 7. Dashboard

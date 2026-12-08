@@ -6,9 +6,8 @@
  * real path in the QNX pathname space, served by a resource manager, so any
  * POSIX program can talk to the real-time loop:
  *
- *     cat /dev/rtscope              -> snapshot
- *     echo "rate 2000" > /dev/rtscope
- *     rtscope-ctl status
+ *     rtscope-ctl status            -> snapshot
+ *     rtscope-ctl rate 2000         -> write("rate 2000")
  *
  * Every one of those calls is a message send to this process. That is the
  * microkernel IPC path being used for its intended purpose, not simulated.

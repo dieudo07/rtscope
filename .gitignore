@@ -9,3 +9,4 @@ __pycache__/
 .freebuff/
 .cloud-attachments/
 *.ifs
+/boot/

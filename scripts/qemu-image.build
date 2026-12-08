@@ -2,19 +2,19 @@
 #
 # Build it on the development host with the SDP tools:
 #
-#   MKIFS_PATH=<dir with rtscope and rtscope-ctl>;%QNX_TARGET%
-#   mkifs -v scripts/qemu-image.build rtscope.ifs
+#   set OBJ=C:\path\to\binaries
+#   set MKIFS_PATH=%OBJ%;%QNX_TARGET%
+#   mkifs scripts\qemu-image.build rtsscope.ifs
 #
 # Then boot it:
 #
 #   qemu-system-x86_64 -cpu max -smp 2 -display none \
-#                      -kernel rtscope.ifs -serial stdio
+#                      -kernel rtsscope.ifs -serial file:serial.log
 #
 # The image carries the kernel, a serial console and the RTScope binaries;
 # everything runs from the in-memory image (no disk needed).
 
 [virtual=x86_64,multiboot] .boot = {
-    # 0x3f8 is the I/O port of QEMU's 8250 UART.
     startup-x86 -D 8250
 
     PATH=/proc/boot:/sbin:/bin:/usr/bin
@@ -27,25 +27,36 @@
     TERM=qansi
     procmgr_symlink ../../proc/boot/ldqnx-64.so.2 /usr/lib/ldqnx-64.so.2
 
-    ## ksh needs pipe to evaluate $(...) in the banner below
     pipe
-    display_msg " "
-    ksh -c "echo RTScope boot image: QNX OS 8.0, x86_64"
+    display_msg "RTScope boot image: QNX OS 8.0, x86_64"
 
-    ## Serial console on the emulated 8250
-    devc-ser8250 -b115200 -e -F -u1 0x3f8,4
+    # ser1: console. ser2: telemetry sink (used by the dashboard demo).
+    devc-ser8250 -b115200 -e -F -u1 0x3f8,4 -u2 0x2f8,3
     waitfor /dev/ser1 4
+    waitfor /dev/ser2 4
     reopen /dev/ser1
 
-    display_msg "Starting shell ... type: rtscope -j &  then  rtscope-ctl status"
-    [+session] sh &
+    rtscope -n &
+    waitfor /dev/rtscope 10
+    display_msg "rtscope demarre - /dev/rtscope attache"
+
+    display_msg "--- rtscope-ctl status ---"
+    rtscope-ctl status
+
+    display_msg "--- rtscope-ctl rate 2000 ---"
+    rtscope-ctl rate 2000
+    rtscope-ctl status
+
+    display_msg "DONE - QEMU peut etre arrete"
+
+    # Hand the serial console over to a shell so the image can be driven by
+    # hand: rtscope-ctl status | rate 2000 | load 4 | setpoint 2.5
+    sh
 }
 
-# Console messages follow the serial port
 [type=link] /dev/console=/dev/ser1
 [type=link] /tmp=/dev/shmem
 
-# Runtime libraries
 ldqnx-64.so.2=ldqnx-64.so.2
 /lib/libc.so=libc.so
 /lib/libcatalog.so=libcatalog.so
@@ -56,7 +67,6 @@ ldqnx-64.so.2=ldqnx-64.so.2
 /lib/libsecpol.so=libsecpol.so
 /lib/libsecpol.so.1=libsecpol.so.1
 
-# Shell and utilities used by the demo
 /bin/sh=sh
 /bin/ksh=ksh
 /bin/pidin=pidin
@@ -67,6 +77,5 @@ ldqnx-64.so.2=ldqnx-64.so.2
 /sbin/pipe=pipe
 /sbin/devc-ser8250=devc-ser8250
 
-# RTScope itself (found through MKIFS_PATH)
-/proc/boot/rtscope=rtscope
-/proc/boot/rtscope-ctl=rtscope-ctl
+/proc/boot/rtscope=rtscope.exe
+/proc/boot/rtscope-ctl=rtscope-ctl.exe

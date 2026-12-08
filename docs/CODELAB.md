@@ -36,6 +36,11 @@ By the end you will understand `dispatch_create()`, `resmgr_attach()`,
 - Checkpoint: `qcc -V` prints a version list, and `qcc -Vgcc_ntox86_64` builds
   a hello world you can run on the target.
 
+This codelab uses `cat` and `echo` from the target's shell, so it assumes a
+full userland (QSTI, or a Pi 5 image). A minimal `mkifs` image built from the
+SDP tree alone has neither: there, read the node from your own program with
+`open()` / `read()`, as `rtscope-ctl` does in this repository.
+
 ```sh
 mkdir -p ~/jitter && cd ~/jitter
 ```

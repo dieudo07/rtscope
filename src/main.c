@@ -74,7 +74,7 @@ int main(int argc, char **argv)
         return 1;
 
     printf("  device    : %s attached\n", RTSCOPE_DEVICE);
-    printf("  try       : cat %s\n", RTSCOPE_DEVICE);
+    printf("  try       : rtscope-ctl status\n");
 
     if (control_start(prio) < 0) {
         fprintf(stderr, "rtscope: cannot start the real-time thread: %s\n",
